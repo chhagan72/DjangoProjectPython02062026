@@ -1,0 +1,52 @@
+name: Deploy Django to AWS
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Sync Code to AWS EC2 via SSH
+        uses: appleboy/scp-action@master
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          source: "./*"
+          target: "/var/www/my-app"
+
+      - name: Execute Server Side Installation & Restart
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            cd /var/www/my-app
+            
+            # Setup or activate python virtual environment
+            if [ ! -d "venv" ]; then
+              python3 -m venv venv
+            fi
+            source venv/bin/activate
+            
+            # Upgrade pip and install production components
+            pip install --upgrade pip
+            pip install -r requirements.txt
+            pip install gunicorn
+            
+            # Run background database updates and collect static files
+            python manage.py migrate --noinput
+            python manage.py collectstatic --noinput
+            
+            # Kill any old running instances of Gunicorn running on port 8000
+            fuser -k 8000/tcp || true
+            
+            # Start Gunicorn as a background daemon
+            gunicorn django_app.wsgi:application --bind 127.0.0.1:8000 --daemon
