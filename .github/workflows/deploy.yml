@@ -36,10 +36,12 @@ jobs:
             fi
             source venv/bin/activate
             
-            # Upgrade pip and install production components
+            # Upgrade core packaging tools and insert missing distutils support
             pip install --upgrade pip
+            pip install setuptools gunicorn
+            
+            # Install project dependencies
             pip install -r requirements.txt
-            pip install gunicorn
             
             # Run background database updates and collect static files
             python manage.py migrate --noinput
@@ -49,4 +51,5 @@ jobs:
             fuser -k 8000/tcp || true
             
             # Start Gunicorn as a background daemon
-            gunicorn django_app.wsgi:application --bind 127.0.0.1:8000 --daemon
+            # NOTE: Verify if your project settings folder is named 'backend' or 'django_app'
+            gunicorn backend.wsgi:application --bind 127.0.0.1:8000 --daemon
